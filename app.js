@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const frame = $("frame"), homeEl = $("home"), browserEl = $("browser");
-const input = $("addressInput");
+const frame = $("frame"), homeEl = $("home"), browserEl = $("browser"), topbar = $("topbar");
+const searchInput = $("searchInput"), addressInput = $("addressInput");
 
 const DEFAULT_SHORTCUTS = [
   { name: "Google", url: "https://www.google.com", emoji: "🔍", color: "#4285f4" },
@@ -51,23 +51,29 @@ function isKnownBlocked(url) {
   const host = hostOf(url);
   return KNOWN_BLOCKED.some((d) => host === d || host.endsWith("." + d));
 }
-
-function showNotice(message, url) {
-  $("noticeText").textContent = message;
-  $("noticeLink").href = url;
-  $("notice").hidden = false;
+// Rótulo limpo para o histórico: termo buscado ou endereço curto.
+function labelOf(url) {
+  try {
+    const u = new URL(url);
+    const q = u.searchParams.get("q") || u.searchParams.get("search_query");
+    if (q && (u.hostname.includes("google.") || u.hostname.includes("youtube."))) return q;
+    const path = u.pathname === "/" ? "" : u.pathname;
+    return (u.hostname.replace(/^www\./, "") + path).replace(/\/$/, "");
+  } catch { return url; }
 }
-function hideNotice() { $("notice").hidden = true; }
-$("noticeClose").addEventListener("click", hideNotice);
 
-function updateButtons() {
-  $("btnBack").disabled = stackIndex <= 0;
-  $("btnForward").disabled = stackIndex >= stack.length - 1;
-  const hasPage = Boolean(currentUrl);
-  $("btnReload").disabled = !hasPage;
-  $("btnStar").disabled = !hasPage;
-  $("btnExternal").disabled = !hasPage;
-  $("btnStar").textContent = favorites.some((f) => f.url === currentUrl) ? "★" : "☆";
+function showBlocked(message, url) {
+  $("blockedText").textContent = message;
+  $("blockedLink").href = url;
+  $("blockedCard").hidden = false;
+}
+function hideBlocked() { $("blockedCard").hidden = true; }
+$("blockedClose").addEventListener("click", hideBlocked);
+
+function updateMenu() {
+  $("menuForward").disabled = stackIndex >= stack.length - 1;
+  const fav = favorites.some((f) => f.url === currentUrl);
+  $("menuStar").textContent = fav ? "Remover dos favoritos" : "Favoritar";
 }
 
 function openUrl(rawUrl, push = true) {
@@ -79,28 +85,28 @@ function openUrl(rawUrl, push = true) {
     stackIndex = stack.length - 1;
   }
   currentUrl = url;
-  input.value = url;
+  addressInput.value = labelOf(url);
   homeEl.hidden = true;
+  topbar.hidden = false;
   browserEl.hidden = false;
-  hideNotice();
+  closeSheet(); closeMenu(); hideBlocked();
   $("loading").hidden = false;
   frame.src = url;
 
   historyList = [{ url, at: Date.now() }, ...historyList.filter((h) => h.url !== url)].slice(0, 50);
   store.set("history", historyList);
-  renderLists();
-  updateButtons();
+  renderHistory(); renderFavorites(); updateMenu();
 
   clearTimeout(loadTimer);
   if (isKnownBlocked(url)) {
     loadTimer = setTimeout(() => {
       $("loading").hidden = true;
-      showNotice("Este site costuma bloquear a abertura dentro de outro aplicativo. Se a tela ficar branca, abra fora:", url);
+      showBlocked("Este site bloqueia a abertura dentro de outro aplicativo, por segurança.", url);
     }, 2500);
   } else {
     loadTimer = setTimeout(() => {
       $("loading").hidden = true;
-      showNotice("A página demorou para carregar. Alguns sites bloqueiam a abertura dentro de outro aplicativo:", url);
+      showBlocked("A página demorou para carregar. Alguns sites bloqueiam a abertura dentro de outro aplicativo.", url);
     }, 9000);
   }
 }
@@ -108,50 +114,75 @@ function openUrl(rawUrl, push = true) {
 frame.addEventListener("load", () => {
   if (!currentUrl || frame.src === "about:blank") return;
   $("loading").hidden = true;
-  if (!isKnownBlocked(currentUrl)) { clearTimeout(loadTimer); hideNotice(); }
+  if (!isKnownBlocked(currentUrl)) { clearTimeout(loadTimer); hideBlocked(); }
 });
 
 function goHome() {
   currentUrl = "";
-  input.value = "";
+  searchInput.value = "";
+  renderSuggestions("");
   browserEl.hidden = true;
+  topbar.hidden = true;
   homeEl.hidden = false;
-  hideNotice();
+  hideBlocked(); closeMenu();
   clearTimeout(loadTimer);
   frame.src = "about:blank";
-  updateButtons();
+  renderHistory();
 }
 
-$("addressForm").addEventListener("submit", (e) => { e.preventDefault(); openUrl(input.value); input.blur(); });
-$("btnHome").addEventListener("click", goHome);
-$("btnBack").addEventListener("click", () => { if (stackIndex > 0) { stackIndex--; openUrl(stack[stackIndex], false); } });
-$("btnForward").addEventListener("click", () => { if (stackIndex < stack.length - 1) { stackIndex++; openUrl(stack[stackIndex], false); } });
-$("btnReload").addEventListener("click", () => { if (currentUrl) openUrl(currentUrl, false); });
-$("btnExternal").addEventListener("click", () => { if (currentUrl) window.open(currentUrl, "_blank", "noopener"); });
-$("btnStar").addEventListener("click", () => {
-  if (!currentUrl) return;
-  if (favorites.some((f) => f.url === currentUrl)) favorites = favorites.filter((f) => f.url !== currentUrl);
-  else favorites = [{ url: currentUrl, name: hostOf(currentUrl) }, ...favorites].slice(0, 50);
-  store.set("favorites", favorites);
-  renderLists(); updateButtons();
+$("searchForm").addEventListener("submit", (e) => { e.preventDefault(); openUrl(searchInput.value); searchInput.blur(); });
+$("addressForm").addEventListener("submit", (e) => { e.preventDefault(); openUrl(addressInput.value); addressInput.blur(); });
+addressInput.addEventListener("focus", () => { addressInput.value = currentUrl; addressInput.select(); });
+addressInput.addEventListener("blur", () => { if (currentUrl) addressInput.value = labelOf(currentUrl); });
+
+$("btnBack").addEventListener("click", () => {
+  if (stackIndex > 0) { stackIndex--; openUrl(stack[stackIndex], false); }
+  else goHome();
 });
 
-// Abas de busca rápida
-const SEARCHES = {
-  buscar: (q) => "https://www.google.com/search?q=" + encodeURIComponent(q),
-  noticias: (q) => "https://www.google.com/search?tbm=nws&q=" + encodeURIComponent(q || "notícias de hoje"),
-  videos: (q) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(q),
-  clima: (q) => "https://www.google.com/search?q=" + encodeURIComponent("previsão do tempo " + (q || ""))
-};
-document.querySelectorAll(".tab").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
-    tab.classList.add("active");
-    const q = input.value.trim();
-    if (q || tab.dataset.search !== "buscar") openUrl(SEARCHES[tab.dataset.search](q));
-    else input.focus();
-  });
+// Menu ⋮
+function closeMenu() { $("menu").hidden = true; }
+$("btnMenu").addEventListener("click", (e) => { e.stopPropagation(); updateMenu(); $("menu").hidden = !$("menu").hidden; });
+document.addEventListener("click", (e) => { if (!$("menu").contains(e.target)) closeMenu(); });
+$("menuForward").addEventListener("click", () => { closeMenu(); if (stackIndex < stack.length - 1) { stackIndex++; openUrl(stack[stackIndex], false); } });
+$("menuReload").addEventListener("click", () => { closeMenu(); if (currentUrl) openUrl(currentUrl, false); });
+$("menuHome").addEventListener("click", goHome);
+$("menuExternal").addEventListener("click", () => { closeMenu(); if (currentUrl) window.open(currentUrl, "_blank", "noopener"); });
+$("menuShortcuts").addEventListener("click", () => { closeMenu(); openSheet(); });
+$("menuStar").addEventListener("click", () => {
+  if (!currentUrl) return;
+  if (favorites.some((f) => f.url === currentUrl)) favorites = favorites.filter((f) => f.url !== currentUrl);
+  else favorites = [{ url: currentUrl, name: labelOf(currentUrl) }, ...favorites].slice(0, 50);
+  store.set("favorites", favorites);
+  renderFavorites(); updateMenu(); closeMenu();
 });
+
+// Sugestões discretas só quando há texto digitado
+const SUGGESTIONS = [
+  { icon: "⌕", label: (q) => q, url: (q) => "https://www.google.com/search?q=" + encodeURIComponent(q) },
+  { icon: "📰", label: (q) => q + " — notícias", url: (q) => "https://www.google.com/search?tbm=nws&q=" + encodeURIComponent(q) },
+  { icon: "▶", label: (q) => q + " — vídeos", url: (q) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(q) },
+  { icon: "☀", label: (q) => "previsão do tempo " + q, url: (q) => "https://www.google.com/search?q=" + encodeURIComponent("previsão do tempo " + q) }
+];
+function renderSuggestions(q) {
+  const box = $("suggestions");
+  const text = q.trim();
+  box.hidden = !text;
+  $("historyList").hidden = Boolean(text);
+  $("btnClearHist").hidden = Boolean(text) || historyList.length === 0;
+  if (!text) { box.replaceChildren(); return; }
+  box.replaceChildren(...SUGGESTIONS.map((s) => {
+    const btn = document.createElement("button");
+    const icon = document.createElement("span");
+    icon.className = "s-icon"; icon.textContent = s.icon;
+    const label = document.createElement("span");
+    label.textContent = s.label(text);
+    btn.append(icon, label);
+    btn.addEventListener("click", () => openUrl(s.url(text)));
+    return btn;
+  }));
+}
+searchInput.addEventListener("input", () => renderSuggestions(searchInput.value));
 
 // Voz (quando o navegador suporta)
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -163,14 +194,23 @@ if (SpeechRecognition) {
     rec.lang = "pt-BR";
     rec.interimResults = false;
     mic.textContent = "🔴";
-    rec.onresult = (e) => { input.value = e.results[0][0].transcript; openUrl(input.value); };
+    rec.onresult = (e) => { searchInput.value = e.results[0][0].transcript; openUrl(searchInput.value); };
     rec.onend = () => { mic.textContent = "🎙"; };
     rec.onerror = () => { mic.textContent = "🎙"; };
     rec.start();
   });
 }
 
-// Atalhos
+// Painel de atalhos
+function openSheet() { $("sheet").hidden = false; $("sheetBackdrop").hidden = false; }
+function closeSheet() {
+  $("sheet").hidden = true; $("sheetBackdrop").hidden = true;
+  if (editing) { editing = false; $("btnEditShortcuts").textContent = "Editar"; $("shortcutForm").hidden = true; renderShortcuts(); }
+}
+$("btnShortcuts").addEventListener("click", openSheet);
+$("btnCloseSheet").addEventListener("click", closeSheet);
+$("sheetBackdrop").addEventListener("click", closeSheet);
+
 function tile(item, onDelete) {
   const btn = document.createElement("button");
   btn.className = "tile";
@@ -192,8 +232,7 @@ function tile(item, onDelete) {
   return btn;
 }
 function renderShortcuts() {
-  const box = $("shortcuts");
-  box.replaceChildren(...shortcuts.map((s, i) =>
+  $("shortcuts").replaceChildren(...shortcuts.map((s, i) =>
     tile(s, () => { shortcuts.splice(i, 1); store.set("shortcuts", shortcuts); renderShortcuts(); })));
   $("myApps").replaceChildren(...MY_APPS.map((a) => tile(a, null)));
 }
@@ -219,41 +258,50 @@ $("btnResetShortcuts").addEventListener("click", () => {
   renderShortcuts();
 });
 
-// Favoritos e histórico
-function listItem(url, label, onDelete) {
-  const li = document.createElement("li");
-  const a = document.createElement("a");
-  a.href = url;
-  a.textContent = label;
-  a.addEventListener("click", (e) => { e.preventDefault(); openUrl(url); });
-  const small = document.createElement("small");
-  small.textContent = hostOf(url);
-  const del = document.createElement("button");
-  del.className = "del";
-  del.textContent = "✕";
-  del.setAttribute("aria-label", "Apagar item");
-  del.addEventListener("click", onDelete);
-  li.append(a, small, del);
-  return li;
+// Histórico na inicial (lista simples) e favoritos no painel
+function renderHistory() {
+  $("historyList").replaceChildren(...historyList.slice(0, 15).map((h, i) => {
+    const li = document.createElement("li");
+    const clock = document.createElement("span");
+    clock.className = "clock"; clock.textContent = "🕘";
+    const a = document.createElement("a");
+    a.href = h.url;
+    a.textContent = labelOf(h.url);
+    a.addEventListener("click", (e) => { e.preventDefault(); openUrl(h.url); });
+    const del = document.createElement("button");
+    del.className = "del"; del.textContent = "✕";
+    del.setAttribute("aria-label", "Apagar do histórico");
+    del.addEventListener("click", () => { historyList.splice(i, 1); store.set("history", historyList); renderHistory(); });
+    li.append(clock, a, del);
+    return li;
+  }));
+  $("btnClearHist").hidden = historyList.length === 0 || Boolean(searchInput.value.trim());
 }
-function renderLists() {
-  $("favSection").hidden = favorites.length === 0;
-  $("favorites").replaceChildren(...favorites.map((f, i) =>
-    listItem(f.url, "⭐ " + (f.name || f.url), () => {
-      favorites.splice(i, 1); store.set("favorites", favorites); renderLists(); updateButtons();
-    })));
-  $("histSection").hidden = historyList.length === 0;
-  $("historyList").replaceChildren(...historyList.slice(0, 15).map((h, i) =>
-    listItem(h.url, h.url, () => {
-      historyList.splice(i, 1); store.set("history", historyList); renderLists();
-    })));
+$("btnClearHist").addEventListener("click", () => { historyList = []; store.set("history", historyList); renderHistory(); });
+
+function renderFavorites() {
+  $("favBlock").hidden = favorites.length === 0;
+  $("favorites").replaceChildren(...favorites.map((f, i) => {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = f.url;
+    a.textContent = "⭐ " + (f.name || labelOf(f.url));
+    a.addEventListener("click", (e) => { e.preventDefault(); openUrl(f.url); });
+    const small = document.createElement("small");
+    small.textContent = hostOf(f.url);
+    const del = document.createElement("button");
+    del.className = "del"; del.textContent = "✕";
+    del.setAttribute("aria-label", "Apagar favorito");
+    del.addEventListener("click", () => { favorites.splice(i, 1); store.set("favorites", favorites); renderFavorites(); updateMenu(); });
+    li.append(a, small, del);
+    return li;
+  }));
 }
-$("btnClearFavs").addEventListener("click", () => { favorites = []; store.set("favorites", favorites); renderLists(); updateButtons(); });
-$("btnClearHist").addEventListener("click", () => { historyList = []; store.set("history", historyList); renderLists(); });
+$("btnClearFavs").addEventListener("click", () => { favorites = []; store.set("favorites", favorites); renderFavorites(); updateMenu(); });
 
 renderShortcuts();
-renderLists();
-updateButtons();
+renderHistory();
+renderFavorites();
 
 // Embutido em outro app: ?url=... abre direto, ?q=... busca direto.
 const params = new URLSearchParams(location.search);

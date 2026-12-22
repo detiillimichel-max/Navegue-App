@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1220">
+<meta name="theme-color" content="#131314">
 <meta name="description" content="Navegue: navegador web leve e reutilizável. Navegue sem sair do app.">
 <title>Navegue</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -12,79 +12,42 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="topbar">
-  <button id="btnBack" class="icon-btn" title="Voltar" aria-label="Voltar" disabled>←</button>
-  <button id="btnForward" class="icon-btn" title="Avançar" aria-label="Avançar" disabled>→</button>
-  <button id="btnReload" class="icon-btn" title="Recarregar" aria-label="Recarregar" disabled>↻</button>
-  <button id="btnHome" class="icon-btn" title="Início" aria-label="Início">⌂</button>
-  <form id="addressForm" class="address" autocomplete="off">
-    <input id="addressInput" type="text" inputmode="url" enterkeyhint="go"
-      placeholder="Pesquisar, falar ou digitar URL..." aria-label="Endereço ou busca">
-    <button id="btnMic" type="button" class="mic-btn" title="Buscar por voz" aria-label="Buscar por voz" hidden>🎙</button>
-    <button id="btnGo" type="submit" class="go-btn">Ir</button>
-  </form>
-  <button id="btnStar" class="icon-btn" title="Favoritar página" aria-label="Favoritar página" disabled>☆</button>
-  <button id="btnExternal" class="icon-btn" title="Abrir no navegador do celular" aria-label="Abrir no navegador do celular" disabled>↗</button>
-</header>
 
-<div id="notice" class="notice" hidden>
-  <span id="noticeText"></span>
-  <a id="noticeLink" href="#" target="_blank" rel="noopener">Abrir no navegador do celular</a>
-  <button id="noticeClose" aria-label="Fechar aviso">✕</button>
-</div>
-
+<!-- Tela inicial limpa: só busca + histórico -->
 <main id="home" class="home">
-  <div class="hero">
-    <img src="icon.svg" alt="" width="72" height="72">
-    <h1>Navegue</h1>
-    <p>navegue sem sair do app</p>
+  <div class="home-top">
+    <form id="searchForm" class="searchbar" autocomplete="off">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input id="searchInput" type="text" enterkeyhint="search"
+        placeholder="Pesquisar ou digitar endereço" aria-label="Pesquisar ou digitar endereço">
+      <button id="btnMic" type="button" class="mic-btn" title="Buscar por voz" aria-label="Buscar por voz" hidden>🎙</button>
+    </form>
+    <button id="btnShortcuts" class="dots-btn" title="Atalhos" aria-label="Abrir atalhos">⊞</button>
   </div>
 
-  <nav class="tabs" aria-label="Buscas rápidas">
-    <button data-search="buscar" class="tab active">Buscar</button>
-    <button data-search="noticias" class="tab">Notícias</button>
-    <button data-search="videos" class="tab">Vídeos</button>
-    <button data-search="clima" class="tab">Clima</button>
-  </nav>
+  <div id="suggestions" class="suggestions" hidden></div>
 
-  <section>
-    <div class="section-head">
-      <h2>⚡ Atalhos</h2>
-      <button id="btnEditShortcuts" class="small-btn">Editar</button>
-    </div>
-    <div id="shortcuts" class="grid"></div>
-    <form id="shortcutForm" class="add-form" hidden>
-      <input id="shortcutName" placeholder="Nome do atalho" required maxlength="30">
-      <input id="shortcutUrl" placeholder="Endereço (ex.: exemplo.com)" required>
-      <button type="submit" class="go-btn">Adicionar</button>
-      <button type="button" id="btnResetShortcuts" class="small-btn">Restaurar padrões</button>
-    </form>
-  </section>
-
-  <section>
-    <div class="section-head"><h2>🚀 Meus apps</h2></div>
-    <div id="myApps" class="grid"></div>
-  </section>
-
-  <section id="favSection" hidden>
-    <div class="section-head">
-      <h2>⭐ Favoritos</h2>
-      <button id="btnClearFavs" class="small-btn danger">Apagar</button>
-    </div>
-    <ul id="favorites" class="list"></ul>
-  </section>
-
-  <section id="histSection" hidden>
-    <div class="section-head">
-      <h2>🕘 Histórico</h2>
-      <button id="btnClearHist" class="small-btn danger">Apagar</button>
-    </div>
-    <ul id="historyList" class="list"></ul>
-  </section>
-
-  <p class="honest">Alguns sites, como Facebook, Instagram e bancos, não deixam abrir dentro de outro
-  aplicativo por segurança. Quando isso acontecer, o Navegue avisa e oferece abrir no navegador do celular.</p>
+  <ul id="historyList" class="history"></ul>
+  <button id="btnClearHist" class="clear-hist" hidden>Apagar histórico</button>
 </main>
+
+<!-- Navegação: barra mínima -->
+<header id="topbar" class="topbar" hidden>
+  <button id="btnBack" class="icon-btn" title="Voltar" aria-label="Voltar">←</button>
+  <form id="addressForm" class="address" autocomplete="off">
+    <input id="addressInput" type="text" inputmode="url" enterkeyhint="go"
+      placeholder="Pesquisar ou digitar endereço" aria-label="Endereço ou busca">
+  </form>
+  <button id="btnMenu" class="icon-btn" title="Menu" aria-label="Abrir menu" aria-haspopup="true">⋮</button>
+  <nav id="menu" class="menu" hidden>
+    <button id="menuForward">Avançar</button>
+    <button id="menuReload">Recarregar</button>
+    <button id="menuHome">Início</button>
+    <button id="menuStar">Favoritar</button>
+    <button id="menuShortcuts">Atalhos</button>
+    <button id="menuExternal">Abrir no navegador do celular</button>
+  </nav>
+</header>
 
 <section id="browser" class="browser" hidden>
   <div id="loading" class="loading" hidden>Carregando…</div>
@@ -92,7 +55,43 @@
     sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
     allow="geolocation; microphone; camera; fullscreen; autoplay; encrypted-media; picture-in-picture"
     referrerpolicy="no-referrer-when-downgrade"></iframe>
+  <div id="blockedCard" class="blocked-card" hidden>
+    <p id="blockedText"></p>
+    <a id="blockedLink" href="#" target="_blank" rel="noopener">Abrir no navegador do celular</a>
+    <button id="blockedClose">Continuar aqui</button>
+  </div>
 </section>
+
+<!-- Painel de atalhos (escondido até tocar no botão) -->
+<div id="sheetBackdrop" class="backdrop" hidden></div>
+<aside id="sheet" class="sheet" hidden aria-label="Atalhos">
+  <div class="sheet-head">
+    <h2>Atalhos</h2>
+    <button id="btnEditShortcuts" class="small-btn">Editar</button>
+    <button id="btnCloseSheet" class="icon-btn" aria-label="Fechar atalhos">✕</button>
+  </div>
+  <div id="shortcuts" class="grid"></div>
+  <form id="shortcutForm" class="add-form" hidden>
+    <input id="shortcutName" placeholder="Nome do atalho" required maxlength="30">
+    <input id="shortcutUrl" placeholder="Endereço (ex.: exemplo.com)" required>
+    <button type="submit" class="go-btn">Adicionar</button>
+    <button type="button" id="btnResetShortcuts" class="small-btn">Restaurar padrões</button>
+  </form>
+
+  <h2 class="sheet-section">Meus apps</h2>
+  <div id="myApps" class="grid"></div>
+
+  <div id="favBlock" hidden>
+    <div class="sheet-head">
+      <h2>Favoritos</h2>
+      <button id="btnClearFavs" class="small-btn danger">Apagar</button>
+    </div>
+    <ul id="favorites" class="fav-list"></ul>
+  </div>
+
+  <p class="honest">Alguns sites, como Facebook, Instagram e bancos, não deixam abrir dentro de outro
+  aplicativo por segurança. Quando isso acontecer, o Navegue avisa e oferece abrir no navegador do celular.</p>
+</aside>
 
 <script src="app.js"></script>
 </body>
