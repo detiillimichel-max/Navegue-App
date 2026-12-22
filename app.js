@@ -18,8 +18,25 @@ const MY_APPS = [
   { name: "Cinema do Drive", url: "https://detiillimichel-max.github.io/Pictures-Filmes/", emoji: "🎬", color: "#c62828" },
   { name: "Jarvis", url: "https://jarvis-pwa-theta-livid.vercel.app/", emoji: "🤖", color: "#1565c0" }
 ];
-// Sites conhecidos por bloquear abertura dentro de outro aplicativo (iframe).
-const KNOWN_BLOCKED = ["facebook.com", "instagram.com", "web.whatsapp.com", "twitter.com", "x.com"];
+// Sites conhecidos por bloquear abertura dentro de outro aplicativo (iframe),
+// conferidos pelos cabeçalhos X-Frame-Options / frame-ancestors em 2026-12-22:
+// Google (busca e Maps), DuckDuckGo, Ecosia, Mojeek, Startpage, YouTube,
+// Facebook, Instagram, WhatsApp Web e X bloqueiam. O Bing não bloqueia.
+const KNOWN_BLOCKED = [
+  "facebook.com", "instagram.com", "web.whatsapp.com", "twitter.com", "x.com",
+  "youtube.com", "duckduckgo.com", "ecosia.org", "mojeek.com", "startpage.com",
+  "search.brave.com", "accounts.google.com", "mail.google.com"
+];
+// google.com inteiro bloqueia (busca, Maps, etc.), em qualquer subdomínio.
+function isGoogleHost(host) { return host === "google.com" || host.endsWith(".google.com") || /^google\.[a-z.]+$/.test(host); }
+
+// Motor de busca: o padrão é o Bing porque ele abre dentro do Navegue.
+// O Google bloqueia a busca dentro de outro aplicativo; quem escolher Google
+// vê o aviso na hora e abre no navegador do celular.
+const ENGINES = {
+  bing:   { name: "Bing",   search: (q) => "https://www.bing.com/search?q=" + encodeURIComponent(q) + "&setlang=pt-BR&cc=BR" },
+  google: { name: "Google", search: (q) => "https://www.google.com/search?q=" + encodeURIComponent(q) }
+};
 
 const store = {
   get(key, fallback) {
@@ -33,6 +50,8 @@ let shortcuts = store.get("shortcuts", DEFAULT_SHORTCUTS);
 let favorites = store.get("favorites", []);
 let historyList = store.get("history", []);
 let editing = false;
+let engine = store.get("engine", "bing");
+if (!ENGINES[engine]) engine = "bing";
 
 // Pilha própria de navegação (o histórico do iframe não é acessível entre sites).
 let stack = [], stackIndex = -1, currentUrl = "";
@@ -44,19 +63,19 @@ function normalize(raw) {
   if (/^https?:\/\//i.test(text)) return text;
   const looksLikeDomain = /^[^\s]+\.[a-z]{2,}([/?#].*)?$/i.test(text);
   if (looksLikeDomain) return "https://" + text;
-  return "https://www.google.com/search?q=" + encodeURIComponent(text);
+  return ENGINES[engine].search(text);
 }
 function hostOf(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } }
 function isKnownBlocked(url) {
   const host = hostOf(url);
-  return KNOWN_BLOCKED.some((d) => host === d || host.endsWith("." + d));
+  return isGoogleHost(host) || KNOWN_BLOCKED.some((d) => host === d || host.endsWith("." + d));
 }
 // Rótulo limpo para o histórico: termo buscado ou endereço curto.
 function labelOf(url) {
   try {
     const u = new URL(url);
     const q = u.searchParams.get("q") || u.searchParams.get("search_query");
-    if (q && (u.hostname.includes("google.") || u.hostname.includes("youtube."))) return q;
+    if (q && /(google\.|youtube\.|bing\.com|duckduckgo\.)/.test(u.hostname)) return q;
     const path = u.pathname === "/" ? "" : u.pathname;
     return (u.hostname.replace(/^www\./, "") + path).replace(/\/$/, "");
   } catch { return url; }
@@ -68,7 +87,11 @@ function showBlocked(message, url) {
   $("blockedCard").hidden = false;
 }
 function hideBlocked() { $("blockedCard").hidden = true; }
-$("blockedClose").addEventListener("click", hideBlocked);
+$("blockedBack").addEventListener("click", () => {
+  hideBlocked();
+  if (stackIndex > 0) { stackIndex--; openUrl(stack[stackIndex], false); }
+  else goHome();
+});
 
 function updateMenu() {
   $("menuForward").disabled = stackIndex >= stack.length - 1;
@@ -90,25 +113,28 @@ function openUrl(rawUrl, push = true) {
   topbar.hidden = false;
   browserEl.hidden = false;
   closeSheet(); closeMenu(); hideBlocked();
-  $("loading").hidden = false;
-  frame.src = url;
-
-  historyList = [{ url, at: Date.now() }, ...historyList.filter((h) => h.url !== url)].slice(0, 50);
-  store.set("history", historyList);
-  renderHistory(); renderFavorites(); updateMenu();
-
   clearTimeout(loadTimer);
   if (isKnownBlocked(url)) {
-    loadTimer = setTimeout(() => {
-      $("loading").hidden = true;
-      showBlocked("Este site bloqueia a abertura dentro de outro aplicativo, por segurança.", url);
-    }, 2500);
+    // Cartão na hora: nunca tela branca silenciosa esperando timeout.
+    $("loading").hidden = true;
+    frame.src = "about:blank";
+    const isSearch = /google\./.test(hostOf(url)) && url.includes("/search");
+    showBlocked(isSearch
+      ? "O Google não deixa a busca abrir dentro de outro aplicativo. Você pode abrir no navegador do celular, ou trocar o motor para o Bing nos atalhos (⊞) e buscar aqui dentro."
+      : "Este site bloqueia a abertura dentro de outro aplicativo, por segurança.", url);
   } else {
+    $("loading").hidden = false;
+    frame.src = url;
     loadTimer = setTimeout(() => {
       $("loading").hidden = true;
       showBlocked("A página demorou para carregar. Alguns sites bloqueiam a abertura dentro de outro aplicativo.", url);
     }, 9000);
   }
+
+  historyList = [{ url, at: Date.now() }, ...historyList.filter((h) => h.url !== url)].slice(0, 50);
+  store.set("history", historyList);
+  renderHistory(); renderFavorites(); updateMenu();
+
 }
 
 frame.addEventListener("load", () => {
@@ -159,10 +185,16 @@ $("menuStar").addEventListener("click", () => {
 
 // Sugestões discretas só quando há texto digitado
 const SUGGESTIONS = [
-  { icon: "⌕", label: (q) => q, url: (q) => "https://www.google.com/search?q=" + encodeURIComponent(q) },
-  { icon: "📰", label: (q) => q + " — notícias", url: (q) => "https://www.google.com/search?tbm=nws&q=" + encodeURIComponent(q) },
-  { icon: "▶", label: (q) => q + " — vídeos", url: (q) => "https://www.youtube.com/results?search_query=" + encodeURIComponent(q) },
-  { icon: "☀", label: (q) => "previsão do tempo " + q, url: (q) => "https://www.google.com/search?q=" + encodeURIComponent("previsão do tempo " + q) }
+  { icon: "⌕", label: (q) => q, url: (q) => ENGINES[engine].search(q) },
+  { icon: "📰", label: (q) => q + " — notícias",
+    url: (q) => engine === "google"
+      ? "https://www.google.com/search?tbm=nws&q=" + encodeURIComponent(q)
+      : "https://www.bing.com/news/search?q=" + encodeURIComponent(q) + "&setlang=pt-BR&cc=BR" },
+  { icon: "▶", label: (q) => q + " — vídeos",
+    url: (q) => engine === "google"
+      ? "https://www.youtube.com/results?search_query=" + encodeURIComponent(q)
+      : "https://www.bing.com/videos/search?q=" + encodeURIComponent(q) + "&setlang=pt-BR&cc=BR" },
+  { icon: "☀", label: (q) => "previsão do tempo " + q, url: (q) => ENGINES[engine].search("previsão do tempo " + q) }
 ];
 function renderSuggestions(q) {
   const box = $("suggestions");
@@ -299,7 +331,21 @@ function renderFavorites() {
 }
 $("btnClearFavs").addEventListener("click", () => { favorites = []; store.set("favorites", favorites); renderFavorites(); updateMenu(); });
 
+function renderEngine() {
+  document.querySelectorAll("#engineRow .engine-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.engine === engine);
+  });
+}
+document.querySelectorAll("#engineRow .engine-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    engine = btn.dataset.engine;
+    store.set("engine", engine);
+    renderEngine();
+  });
+});
+
 renderShortcuts();
+renderEngine();
 renderHistory();
 renderFavorites();
 
@@ -309,5 +355,5 @@ if (params.get("url")) openUrl(params.get("url"));
 else if (params.get("q")) openUrl(params.get("q"));
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js?v=3", { updateViaCache: "none" }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=4", { updateViaCache: "none" }).catch(() => {});
 }

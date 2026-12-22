@@ -88,6 +88,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .fav-list a{flex:1;min-width:0;color:var(--text);text-decoration:none;padding:13px 0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fav-list small{color:var(--muted)}
 .fav-list .del{color:var(--danger);font-size:15px;padding:8px 4px}
+.engine-row{display:flex;gap:8px;flex-wrap:wrap}
+.engine-btn{padding:11px 16px;border-radius:999px;background:var(--surface2);color:var(--muted);font-size:14px;border:1px solid var(--line)}
+.engine-btn.active{background:var(--accent);color:#131314;font-weight:700;border-color:var(--accent)}
+.engine-note{color:var(--muted);font-size:13px;line-height:1.5;margin:10px 0 0}
 .honest{color:var(--muted);font-size:13px;line-height:1.5;margin:26px 0 0;text-align:center}
 </style>
 </head>
@@ -138,7 +142,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   <div id="blockedCard" class="blocked-card" hidden>
     <p id="blockedText"></p>
     <a id="blockedLink" href="#" target="_blank" rel="noopener">Abrir no navegador do celular</a>
-    <button id="blockedClose">Continuar aqui</button>
+    <button id="blockedBack">Voltar</button>
   </div>
 </section>
 
@@ -169,10 +173,19 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
     <ul id="favorites" class="fav-list"></ul>
   </div>
 
+  <h2 class="sheet-section">Motor de busca</h2>
+  <div class="engine-row" id="engineRow">
+    <button class="engine-btn" data-engine="bing">Bing — dentro do app</button>
+    <button class="engine-btn" data-engine="google">Google — abre fora</button>
+  </div>
+  <p class="engine-note">O Google não deixa a busca abrir dentro de outro aplicativo, por isso o
+  padrão é o Bing, que abre aqui dentro. Se escolher o Google, o Navegue avisa e oferece abrir
+  no navegador do celular.</p>
+
   <p class="honest">Alguns sites, como Facebook, Instagram e bancos, não deixam abrir dentro de outro
   aplicativo por segurança. Quando isso acontecer, o Navegue avisa e oferece abrir no navegador do celular.</p>
 </aside>
 
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

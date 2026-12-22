@@ -7,7 +7,7 @@ no Jarvis e em qualquer outro aplicativo. Atualizou aqui, atualizou em todos.
 
 ## O que ele faz
 
-- Barra de endereço: aceita URL ou termo de busca (busca no Google), com botão **Ir**
+- Barra de endereço: aceita URL ou termo de busca (motor padrão Bing, que abre dentro do app; o Google bloqueia busca dentro de outro aplicativo e abre fora com aviso), com botão **Ir**
 - Busca por voz (🎙) nos navegadores que suportam
 - Voltar, avançar, recarregar e início, com histórico próprio de navegação
 - Abas rápidas: **Buscar**, **Notícias**, **Vídeos** e **Clima**
