@@ -309,5 +309,5 @@ if (params.get("url")) openUrl(params.get("url"));
 else if (params.get("q")) openUrl(params.get("q"));
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=3", { updateViaCache: "none" }).catch(() => {});
 }

@@ -11,7 +11,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .searchbar{flex:1;display:flex;align-items:center;gap:10px;height:54px;padding:0 8px 0 18px;border-radius:999px;background:var(--surface);border:1px solid var(--line)}
 .searchbar:focus-within{border-color:#3c4043;background:var(--surface2)}
 .search-icon{font-size:22px;color:var(--muted);flex:0 0 auto;line-height:1}
-.searchbar input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font-size:17px}
+.searchbar input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--text);font-size:16px}
 .searchbar input::placeholder{color:var(--muted)}
 .mic-btn{width:42px;height:42px;border-radius:50%;font-size:19px;flex:0 0 auto}
 .mic-btn:hover{background:rgba(255,255,255,.07)}
