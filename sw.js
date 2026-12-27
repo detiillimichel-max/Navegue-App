@@ -1,5 +1,5 @@
-const CACHE = "navegue-v4";
-const SHELL = ["./", "index.html", "app.js?v=4", "manifest.webmanifest", "icon.svg"];
+const CACHE = "navegue-v5";
+const SHELL = ["./", "index.html", "app.js?v=5", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -66,6 +66,19 @@ function normalize(raw) {
   return ENGINES[engine].search(text);
 }
 function hostOf(url) { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } }
+const EXECUTABLE_EXTENSIONS = new Set(["apk","aab","exe","msi","bat","cmd","scr","jar","dmg","pkg","deb","rpm","ps1","vbs","js","hta"]);
+const ARCHIVE_EXTENSIONS = new Set(["zip","rar","7z"]);
+function downloadKind(url) {
+  try {
+    let path = new URL(url).pathname;
+    for (let i = 0; i < 3; i++) { const d = decodeURIComponent(path); if (d === path) break; path = d; }
+    const last = path.split("/").pop().split(";")[0];
+    const ext = last.includes(".") ? last.split(".").pop().toLowerCase() : "";
+    if (EXECUTABLE_EXTENSIONS.has(ext)) return { kind: "executable", ext };
+    if (ARCHIVE_EXTENSIONS.has(ext)) return { kind: "archive", ext };
+  } catch {}
+  return null;
+}
 function isKnownBlocked(url) {
   const host = hostOf(url);
   return isGoogleHost(host) || KNOWN_BLOCKED.some((d) => host === d || host.endsWith("." + d));
@@ -81,9 +94,10 @@ function labelOf(url) {
   } catch { return url; }
 }
 
-function showBlocked(message, url) {
+function showBlocked(message, url, allowExternal = true) {
   $("blockedText").textContent = message;
-  $("blockedLink").href = url;
+  $("blockedLink").href = allowExternal ? url : "#";
+  $("blockedLink").hidden = !allowExternal;
   $("blockedCard").hidden = false;
 }
 function hideBlocked() { $("blockedCard").hidden = true; }
@@ -102,6 +116,18 @@ function updateMenu() {
 function openUrl(rawUrl, push = true) {
   const url = normalize(rawUrl);
   if (!url) return;
+  const download = downloadKind(url);
+  if (download?.kind === "executable") {
+    homeEl.hidden = true; topbar.hidden = false; browserEl.hidden = false;
+    closeSheet(); closeMenu(); clearTimeout(loadTimer);
+    $("loading").hidden = true; frame.src = "about:blank";
+    addressInput.value = labelOf(url);
+    showBlocked(`Download direto de arquivo .${download.ext} bloqueado por segurança. Nunca instale aplicativo vindo de link. Toque em Voltar.`, url, false);
+    return;
+  }
+  if (download?.kind === "archive" && !window.confirm(`Atenção: este endereço baixa um arquivo compactado .${download.ext}, que pode esconder um programa perigoso.\n\n${hostOf(url)}\n${url}\n\nAbrir mesmo assim?`)) {
+    return;
+  }
   if (push) {
     stack = stack.slice(0, stackIndex + 1);
     stack.push(url);
@@ -355,5 +381,5 @@ if (params.get("url")) openUrl(params.get("url"));
 else if (params.get("q")) openUrl(params.get("q"));
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js?v=4", { updateViaCache: "none" }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=5", { updateViaCache: "none" }).catch(() => {});
 }
