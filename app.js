@@ -34,9 +34,92 @@ function isGoogleHost(host) { return host === "google.com" || host.endsWith(".go
 // O Google bloqueia a busca dentro de outro aplicativo; quem escolher Google
 // vê o aviso na hora e abre no navegador do celular.
 const ENGINES = {
-  bing:   { name: "Bing",   search: (q) => "https://www.bing.com/search?q=" + encodeURIComponent(q) + "&setlang=pt-BR&cc=BR" },
-  google: { name: "Google", search: (q) => "https://www.google.com/search?q=" + encodeURIComponent(q) }
+  bing:   { name: "Bing",   search: (q) => "https://www.bing.com/search?q=" + encodeURIComponent(q) + "&setlang=pt-BR&cc=BR&adlt=strict" },
+  google: { name: "Google", search: (q) => "https://www.google.com/search?q=" + encodeURIComponent(q) + "&safe=active" }
 };
+
+// Moderação familiar local. Ela fecha o caminho fácil (busca explícita e
+// domínios adultos conhecidos), sem prometer bloquear toda a internet.
+const ADULT_DOMAINS = [
+  "xvideos.com", "pornhub.com", "xnxx.com", "xhamster.com", "redtube.com",
+  "youporn.com", "tube8.com", "spankbang.com", "eporner.com", "pornhd.com",
+  "brazzers.com", "bangbros.com", "realitykings.com", "naughtyamerica.com",
+  "onlyfans.com", "fansly.com", "chaturbate.com", "livejasmin.com",
+  "stripchat.com", "bongacams.com", "cam4.com", "myfreecams.com",
+  "adultfriendfinder.com", "fetlife.com", "sex.com", "porn.com", "xxx.com",
+  "redgifs.com", "motherless.com", "thumbzilla.com", "fuq.com", "tnaflix.com",
+  "drtuber.com", "hclips.com", "pornone.com", "sunporno.com", "porntrex.com",
+  "beeg.com", "vporn.com", "javhd.com", "fapello.com", "erome.com",
+  "imagefap.com", "literotica.com"
+];
+const SAFE_PHRASES = [
+  "sexo do bebe", "educacao sexual", "cancer de mama", "amamentacao",
+  "saude sexual", "doencas sexualmente transmissiveis", "infeccoes sexualmente transmissiveis",
+  "prevencao de gravidez", "metodos contraceptivos", "exame de mama", "autoexame de mama"
+];
+const ADULT_WORDS = new Set([
+  "porno", "pornografia", "porn", "pornography", "xxx", "xvideos", "pornhub",
+  "redtube", "youporn", "xhamster", "xnxx", "onlyfans", "hentai", "milf",
+  "nude", "nudes", "nua", "nuas", "pelada", "peladas", "pelado", "pelados",
+  "buceta", "xereca", "xoxota", "piroca", "masturbacao", "blowjob", "handjob",
+  "camgirl", "hardcore"
+]);
+const ADULT_PHRASES = [
+  "mulheres nuas", "mulher nua", "homens nus", "homem nu", "mulheres peladas",
+  "mulher pelada", "homens pelados", "homem pelado", "fotos peladas", "fotos nuas",
+  "videos de sexo", "video de sexo", "filmes porno", "filme porno", "site porno",
+  "sites porno", "conteudo adulto", "videos adultos", "video adulto", "sexo gratis",
+  "sexo ao vivo", "sexo explicito", "sexo anal", "sexo oral", "peitos pelados",
+  "naked women", "nude women", "naked girls", "nude girls", "nude pics",
+  "sex videos", "adult videos", "porn videos", "anal sex", "oral sex"
+];
+function moderationText(raw) {
+  return String(raw || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[@4]/g, "a").replace(/0/g, "o").replace(/[1!|]/g, "i")
+    .replace(/3/g, "e").replace(/[5$]/g, "s").replace(/7/g, "t")
+    .replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+}
+function squeezed(text) { return text.replace(/(.)\1+/g, "$1"); }
+function isAdultSearch(raw) {
+  let text = " " + moderationText(raw) + " ";
+  for (const phrase of SAFE_PHRASES) text = text.split(" " + phrase + " ").join(" ");
+  text = text.trim().replace(/\s+/g, " ");
+  if (!text) return false;
+  const words = text.split(" ");
+  const squeezedWords = words.map(squeezed);
+  if (words.some((w) => ADULT_WORDS.has(w)) || squeezedWords.some((w) => ADULT_WORDS.has(w))) return true;
+  const padded = " " + text + " ";
+  const squeezedPadded = " " + squeezedWords.join(" ") + " ";
+  if (ADULT_PHRASES.some((p) => padded.includes(" " + p + " ") || squeezedPadded.includes(" " + p + " "))) return true;
+  const compact = squeezed(text.replace(/ /g, ""));
+  return ADULT_PHRASES.some((p) => compact.includes(squeezed(p.replace(/ /g, "")))) ||
+    [...ADULT_WORDS].some((w) => w.length >= 4 && compact === squeezed(w));
+}
+function isAdultDomain(url) {
+  const host = hostOf(url).toLowerCase();
+  return ADULT_DOMAINS.some((d) => host === d || host.endsWith("." + d));
+}
+function searchQueryOf(url) {
+  try {
+    const u = new URL(url);
+    if (!/(^|\.)bing\.com$|(^|\.)google\.[a-z.]+$|(^|\.)youtube\.com$|(^|\.)duckduckgo\.com$|(^|\.)search\.yahoo\.com$|(^|\.)search\.brave\.com$/.test(u.hostname)) return "";
+    return u.searchParams.get("q") || u.searchParams.get("search_query") || u.searchParams.get("p") || "";
+  } catch { return ""; }
+}
+function enforceSafeSearch(url) {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase();
+    if (host === "bing.com" || host.endsWith(".bing.com")) u.searchParams.set("adlt", "strict");
+    else if (/^(www\.)?google\.[a-z.]+$/.test(host)) u.searchParams.set("safe", "active");
+    else if (host.endsWith("duckduckgo.com")) u.searchParams.set("kp", "1");
+    else if (host === "search.yahoo.com") u.searchParams.set("vm", "r");
+    else if (host === "search.brave.com") u.searchParams.set("safesearch", "strict");
+    return u.href;
+  } catch { return url; }
+}
 
 const store = {
   get(key, fallback) {
@@ -47,8 +130,8 @@ const store = {
 };
 
 let shortcuts = store.get("shortcuts", DEFAULT_SHORTCUTS);
-let favorites = store.get("favorites", []);
-let historyList = store.get("history", []);
+let favorites = store.get("favorites", []).filter((f) => !isAdultDomain(f.url) && !isAdultSearch(searchQueryOf(f.url)));
+let historyList = store.get("history", []).filter((h) => !isAdultDomain(h.url) && !isAdultSearch(searchQueryOf(h.url)));
 let editing = false;
 let engine = store.get("engine", "bing");
 if (!ENGINES[engine]) engine = "bing";
@@ -113,9 +196,28 @@ function updateMenu() {
   $("menuStar").textContent = fav ? "Remover dos favoritos" : "Favoritar";
 }
 
+function showModerationBlock(label) {
+  homeEl.hidden = true; topbar.hidden = false; browserEl.hidden = false;
+  closeSheet(); closeMenu(); clearTimeout(loadTimer);
+  $("loading").hidden = true; frame.src = "about:blank";
+  addressInput.value = label || "";
+  showBlocked("Busca ou site bloqueado pela moderação familiar do Navegue. Toque em Voltar e tente outra pesquisa.", "#", false);
+}
+
 function openUrl(rawUrl, push = true) {
-  const url = normalize(rawUrl);
+  const rawText = String(rawUrl || "").trim();
+  const looksLikeAddress = /^https?:\/\//i.test(rawText) || /^[^\s]+\.[a-z]{2,}([/?#].*)?$/i.test(rawText);
+  if (rawText && !looksLikeAddress && isAdultSearch(rawText)) {
+    showModerationBlock(rawText);
+    return;
+  }
+  let url = normalize(rawUrl);
   if (!url) return;
+  if (isAdultDomain(url) || isAdultSearch(searchQueryOf(url))) {
+    showModerationBlock(labelOf(url));
+    return;
+  }
+  url = enforceSafeSearch(url);
   const download = downloadKind(url);
   if (download?.kind === "executable") {
     homeEl.hidden = true; topbar.hidden = false; browserEl.hidden = false;
@@ -214,12 +316,12 @@ const SUGGESTIONS = [
   { icon: "⌕", label: (q) => q, url: (q) => ENGINES[engine].search(q) },
   { icon: "📰", label: (q) => q + " — notícias",
     url: (q) => engine === "google"
-      ? "https://www.google.com/search?tbm=nws&q=" + encodeURIComponent(q)
-      : "https://www.bing.com/news/search?q=" + encodeURIComponent(q) + "&setlang=pt-BR&cc=BR" },
+      ? "https://www.google.com/search?tbm=nws&safe=active&q=" + encodeURIComponent(q)
+      : "https://www.bing.com/news/search?q=" + encodeURIComponent(q) + "&setlang=pt-BR&cc=BR&adlt=strict" },
   { icon: "▶", label: (q) => q + " — vídeos",
     url: (q) => engine === "google"
       ? "https://www.youtube.com/results?search_query=" + encodeURIComponent(q)
-      : "https://www.bing.com/videos/search?q=" + encodeURIComponent(q) + "&setlang=pt-BR&cc=BR" },
+      : "https://www.bing.com/videos/search?q=" + encodeURIComponent(q) + "&setlang=pt-BR&cc=BR&adlt=strict" },
   { icon: "☀", label: (q) => "previsão do tempo " + q, url: (q) => ENGINES[engine].search("previsão do tempo " + q) }
 ];
 function renderSuggestions(q) {
@@ -229,6 +331,13 @@ function renderSuggestions(q) {
   $("historyList").hidden = Boolean(text);
   $("btnClearHist").hidden = Boolean(text) || historyList.length === 0;
   if (!text) { box.replaceChildren(); return; }
+  if (isAdultSearch(text)) {
+    const btn = document.createElement("button");
+    btn.textContent = "🛡 Busca bloqueada pela moderação familiar";
+    btn.addEventListener("click", () => openUrl(text));
+    box.replaceChildren(btn);
+    return;
+  }
   box.replaceChildren(...SUGGESTIONS.map((s) => {
     const btn = document.createElement("button");
     const icon = document.createElement("span");
@@ -305,6 +414,7 @@ $("shortcutForm").addEventListener("submit", (e) => {
   const name = $("shortcutName").value.trim();
   const url = normalize($("shortcutUrl").value);
   if (!name || !url) return;
+  if (isAdultDomain(url) || isAdultSearch(searchQueryOf(url))) { showModerationBlock(labelOf(url)); return; }
   shortcuts.push({ name, url, emoji: "🌐", color: "#33415e" });
   store.set("shortcuts", shortcuts);
   e.target.reset();
@@ -381,5 +491,5 @@ if (params.get("url")) openUrl(params.get("url"));
 else if (params.get("q")) openUrl(params.get("q"));
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js?v=5", { updateViaCache: "none" }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=6", { updateViaCache: "none" }).catch(() => {});
 }
