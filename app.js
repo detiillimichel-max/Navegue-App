@@ -491,5 +491,19 @@ if (params.get("url")) openUrl(params.get("url"));
 else if (params.get("q")) openUrl(params.get("q"));
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js?v=6", { updateViaCache: "none" }).catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=7", { updateViaCache: "none" }).catch(() => {});
+}
+
+// v7: página restaurada do cache de voltar/avançar não pode manter
+// busca antiga sem moderação; recarrega uma vez para revalidar.
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) location.reload();
+});
+if ("serviceWorker" in navigator) {
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (recarregou) return;
+    recarregou = true;
+    location.reload();
+  });
 }
